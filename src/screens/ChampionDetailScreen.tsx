@@ -1,14 +1,15 @@
 import { RouteProp } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
+import React from 'react';
 import {
-  ActivityIndicator,
-  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import AsyncStateView from '../components/AsyncStateView';
+import { useAsyncData } from '../hooks/useAsyncData';
 import { getChampionDetail } from '../services/dataDragon';
 import { Colors } from '../theme/colors';
 import { RootStackParamList } from '../types/navigation';
@@ -27,7 +28,12 @@ function SkillCard({ skill, slot }: { skill: ChampionSkillInfo; slot: string }) 
         <View style={styles.slotBadge}>
           <Text style={styles.slotLabel}>{slot}</Text>
         </View>
-        <Image source={{ uri: skill.iconUrl }} style={styles.skillIcon} />
+        <Image
+          source={{ uri: skill.iconUrl }}
+          style={styles.skillIcon}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+        />
         <Text style={styles.skillName}>{skill.name}</Text>
       </View>
       <Text style={styles.skillDescription}>{skill.description}</Text>
@@ -37,42 +43,22 @@ function SkillCard({ skill, slot }: { skill: ChampionSkillInfo; slot: string }) 
 
 export default function ChampionDetailScreen({ route }: Props) {
   const { championId } = route.params;
-  const [detail, setDetail] = useState<ChampionDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    getChampionDetail(championId)
-      .then((d) => {
-        if (!cancelled) setDetail(d);
-      })
-      .catch(() => {
-        if (!cancelled) setError('データの読み込みに失敗しました');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [championId]);
+  const { state, reload } = useAsyncData<ChampionDetail>(
+    () => getChampionDetail(championId),
+    'データの読み込みに失敗しました',
+    [championId]
+  );
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.accent} />
-      </View>
-    );
+  if (state.status === 'loading') {
+    return <AsyncStateView status="loading" />;
   }
 
-  if (error || !detail) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>{error ?? 'エラーが発生しました'}</Text>
-      </View>
-    );
+  if (state.status === 'error') {
+    return <AsyncStateView status="error" message={state.message} onRetry={reload} />;
   }
+
+  const detail = state.data;
 
   const allSkills = [detail.passive, ...detail.spells];
 
@@ -80,7 +66,12 @@ export default function ChampionDetailScreen({ route }: Props) {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.heroCard}>
-          <Image source={{ uri: detail.passive.iconUrl }} style={styles.heroIcon} />
+          <Image
+            source={{ uri: detail.passive.iconUrl }}
+            style={styles.heroIcon}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
           <View style={styles.heroText}>
             <Text style={styles.heroName}>{detail.name}</Text>
             <Text style={styles.heroTitle}>{detail.title}</Text>
@@ -101,16 +92,6 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.background,
-  },
-  center: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  errorText: {
-    color: Colors.textDim,
-    fontSize: 14,
   },
   scroll: {
     padding: 16,

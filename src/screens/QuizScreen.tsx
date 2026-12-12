@@ -1,9 +1,11 @@
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AsyncStateView from '../components/AsyncStateView';
 import ChoiceButton from '../components/ChoiceButton';
 import ProgressBar from '../components/ProgressBar';
+import { useAsyncData } from '../hooks/useAsyncData';
 import { Colors } from '../theme/colors';
 import { RootStackParamList } from '../types/navigation';
 import { QuizQuestion } from '../types/quiz';
@@ -23,17 +25,11 @@ type QuizState = {
   phase: QuizPhase;
 };
 
-type ScreenPhase =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'ready'; questions: QuizQuestion[] };
-
 const LOAD_ERROR_MESSAGE = '問題の生成に失敗しました。\nネットワーク接続を確認してください。';
 
 export default function QuizScreen({ navigation, route }: Props) {
   const { category, difficulty, reviewQuestions } = route.params;
 
-  const [screenPhase, setScreenPhase] = useState<ScreenPhase>({ status: 'loading' });
   const [quizState, setQuizState] = useState<QuizState>({
     currentIndex: 0,
     phase: { answered: false },
@@ -42,61 +38,33 @@ export default function QuizScreen({ navigation, route }: Props) {
   const scoreRef = useRef(0);
   const wrongRef = useRef<QuizQuestion[]>([]);
 
+  // 初回読み込みと再試行を共通化（キャンセルガードは useAsyncData 内）
+  const { state: screenPhase, reload } = useAsyncData<QuizQuestion[]>(
+    () =>
+      reviewQuestions
+        ? Promise.resolve(reviewQuestions)
+        : generateQuestions(category, difficulty),
+    LOAD_ERROR_MESSAGE,
+    [category, difficulty, reviewQuestions]
+  );
+
   useEffect(() => {
-    let cancelled = false;
     scoreRef.current = 0;
     wrongRef.current = [];
     setQuizState({ currentIndex: 0, phase: { answered: false } });
-
-    if (reviewQuestions) {
-      setScreenPhase({ status: 'ready', questions: reviewQuestions });
-      return;
-    }
-
-    setScreenPhase({ status: 'loading' });
-    generateQuestions(category)
-      .then((qs) => {
-        if (!cancelled) setScreenPhase({ status: 'ready', questions: qs });
-      })
-      .catch(() => {
-        if (!cancelled) setScreenPhase({ status: 'error', message: LOAD_ERROR_MESSAGE });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [category, reviewQuestions]);
-
-  const retryLoad = () => {
-    setScreenPhase({ status: 'loading' });
-    generateQuestions(category)
-      .then((qs) => setScreenPhase({ status: 'ready', questions: qs }))
-      .catch(() => setScreenPhase({ status: 'error', message: LOAD_ERROR_MESSAGE }));
-  };
+  }, [category, difficulty, reviewQuestions]);
 
   if (screenPhase.status === 'loading') {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.accent} />
-        <Text style={styles.centerText}>問題を生成中...</Text>
-      </View>
-    );
+    return <AsyncStateView status="loading" message="問題を生成中..." />;
   }
 
   if (screenPhase.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>{screenPhase.message}</Text>
-        <TouchableOpacity
-          style={styles.nextButton}
-          onPress={retryLoad}
-        >
-          <Text style={styles.nextButtonText}>再試行</Text>
-        </TouchableOpacity>
-      </View>
+      <AsyncStateView status="error" message={screenPhase.message} onRetry={reload} />
     );
   }
 
-  const { questions } = screenPhase;
+  const questions = screenPhase.data;
   const { currentIndex, phase } = quizState;
   const currentQuestion = questions[currentIndex];
   const total = questions.length;
@@ -185,24 +153,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  center: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-    padding: 24,
-  },
-  centerText: {
-    color: Colors.textDim,
-    fontSize: 14,
-  },
-  errorText: {
-    color: Colors.textDim,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
   container: {
     flex: 1,
     paddingHorizontal: 20,
@@ -239,11 +189,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   resultCorrect: {
-    backgroundColor: '#1A3A1E',
+    backgroundColor: Colors.correctBackground,
     borderColor: Colors.correct,
   },
   resultIncorrect: {
-    backgroundColor: '#3A1A1A',
+    backgroundColor: Colors.incorrectBackground,
     borderColor: Colors.incorrect,
   },
   resultIcon: {

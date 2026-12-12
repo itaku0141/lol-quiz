@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Colors } from '../theme/colors';
 import { RootStackParamList } from '../types/navigation';
-import { QuizCategory } from '../types/quiz';
+import { QuizCategory, QuizDifficulty } from '../types/quiz';
 
 type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'Home'>;
@@ -17,8 +17,15 @@ const CATEGORY_LABELS: Record<QuizCategory, string> = {
   rune: 'ルーン',
 };
 
+const DIFFICULTY_LABELS: Record<QuizDifficulty, string> = {
+  easy: 'やさしい',
+  medium: 'ふつう',
+  hard: 'むずかしい',
+};
+
 export default function HomeScreen({ navigation }: Props) {
   const [category, setCategory] = useState<QuizCategory>('skill');
+  const [difficulty, setDifficulty] = useState<QuizDifficulty>('medium');
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -50,9 +57,26 @@ export default function HomeScreen({ navigation }: Props) {
           </ScrollView>
         </View>
 
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>難易度</Text>
+          <View style={styles.chipRow}>
+            {(Object.keys(DIFFICULTY_LABELS) as QuizDifficulty[]).map((key) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.chip, difficulty === key && styles.chipActive]}
+                onPress={() => setDifficulty(key)}
+              >
+                <Text style={[styles.chipText, difficulty === key && styles.chipTextActive]}>
+                  {DIFFICULTY_LABELS[key]}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         <TouchableOpacity
           style={styles.startButton}
-          onPress={() => navigation.navigate('Quiz', { category, difficulty: 'medium' })}
+          onPress={() => navigation.navigate('Quiz', { category, difficulty })}
           activeOpacity={0.8}
         >
           <Text style={styles.startText}>START</Text>
