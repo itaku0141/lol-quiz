@@ -1,5 +1,7 @@
 export type QuizCategory = 'skill' | 'ultimate' | 'passive' | 'item' | 'rune';
 
+export type QuizDifficulty = 'easy' | 'medium' | 'hard';
+
 export type SkillSlot = 'Q' | 'W' | 'E' | 'R' | 'P';
 
 export type SkillMeta = {
@@ -23,7 +25,7 @@ export type QuizQuestion = {
   id: string;
   meta: SkillMeta | ItemMeta | RuneMeta;
   description: string;
-  difficulty: 'easy' | 'medium' | 'hard';
+  difficulty: QuizDifficulty;
   choices: string[];
   correctChoice: string;
 };

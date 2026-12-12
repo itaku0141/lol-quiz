@@ -1,17 +1,17 @@
-import { QuizCategory, QuizQuestion } from './quiz';
+import { QuizCategory, QuizDifficulty, QuizQuestion } from './quiz';
 
 export type RootStackParamList = {
   Home: undefined;
   Quiz: {
     category: QuizCategory;
-    difficulty: 'easy' | 'medium' | 'hard';
+    difficulty: QuizDifficulty;
     reviewQuestions?: QuizQuestion[];
   };
   Result: {
     score: number;
     total: number;
     category: QuizCategory;
-    difficulty: 'easy' | 'medium' | 'hard';
+    difficulty: QuizDifficulty;
     wrongQuestions: QuizQuestion[];
   };
   ChampionList: undefined;

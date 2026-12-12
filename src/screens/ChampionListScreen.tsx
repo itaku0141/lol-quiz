@@ -1,9 +1,8 @@
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import React, { useEffect, useMemo, useState } from 'react';
+import { Image } from 'expo-image';
+import React, { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
-  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import AsyncStateView from '../components/AsyncStateView';
+import { useAsyncData } from '../hooks/useAsyncData';
 import { getChampions } from '../services/dataDragon';
 import { Colors } from '../theme/colors';
 import { RootStackParamList } from '../types/navigation';
@@ -41,25 +42,15 @@ const CLASS_FILTERS: { key: string; label: string }[] = [
 ];
 
 export default function ChampionListScreen({ navigation }: Props) {
-  const [champions, setChampions] = useState<ChampionSummary[]>([]);
   const [search, setSearch] = useState('');
   const [laneFilter, setLaneFilter] = useState<LaneRole | 'all'>('all');
   const [classFilter, setClassFilter] = useState<string>('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = () => {
-    setLoading(true);
-    setError(null);
-    getChampions()
-      .then(setChampions)
-      .catch(() => setError('データの読み込みに失敗しました。\nネットワーク接続を確認してください。'))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
+  const { state, reload } = useAsyncData<ChampionSummary[]>(
+    () => getChampions(),
+    'データの読み込みに失敗しました。\nネットワーク接続を確認してください。'
+  );
+  const champions = state.status === 'ready' ? state.data : [];
 
   const filtered = useMemo(() => {
     const q = search.trim();
@@ -71,24 +62,12 @@ export default function ChampionListScreen({ navigation }: Props) {
     });
   }, [champions, search, laneFilter, classFilter]);
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.accent} />
-        <Text style={styles.loadingText}>チャンピオンデータを取得中...</Text>
-      </View>
-    );
+  if (state.status === 'loading') {
+    return <AsyncStateView status="loading" message="チャンピオンデータを取得中..." />;
   }
 
-  if (error) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={load}>
-          <Text style={styles.retryText}>再試行</Text>
-        </TouchableOpacity>
-      </View>
-    );
+  if (state.status === 'error') {
+    return <AsyncStateView status="error" message={state.message} onRetry={reload} />;
   }
 
   return (
@@ -153,7 +132,12 @@ export default function ChampionListScreen({ navigation }: Props) {
               onPress={() => navigation.navigate('ChampionDetail', { championId: item.id, championName: item.name })}
               activeOpacity={0.7}
             >
-              <Image source={{ uri: item.iconUrl }} style={styles.icon} />
+              <Image
+                source={{ uri: item.iconUrl }}
+                style={styles.icon}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+              />
               <Text style={styles.name} numberOfLines={1}>
                 {item.name}
               </Text>
@@ -171,34 +155,6 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: Colors.background,
-  },
-  center: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-    padding: 24,
-  },
-  loadingText: {
-    color: Colors.textDim,
-    fontSize: 14,
-  },
-  errorText: {
-    color: Colors.textDim,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  retryButton: {
-    backgroundColor: Colors.accent,
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    borderRadius: 8,
-  },
-  retryText: {
-    color: Colors.background,
-    fontWeight: '700',
   },
   searchInput: {
     margin: 12,
